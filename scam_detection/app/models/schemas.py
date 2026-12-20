@@ -18,3 +18,4 @@ class DetectionResponse(BaseModel):
     reasons: list[str]
     evidence: list[str]
     recommendation: str
+    company_verification: dict | None = None
