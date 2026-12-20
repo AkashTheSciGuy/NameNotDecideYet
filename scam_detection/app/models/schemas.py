@@ -20,3 +20,4 @@ class DetectionResponse(BaseModel):
     recommendation: str
     company_verification: dict | None = None
     recruiter_verification: dict | None = None
+    recruiter_company_domain_comparison: dict | None = None
