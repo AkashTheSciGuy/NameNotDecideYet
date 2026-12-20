@@ -19,3 +19,4 @@ class DetectionResponse(BaseModel):
     evidence: list[str]
     recommendation: str
     company_verification: dict | None = None
+    recruiter_verification: dict | None = None
