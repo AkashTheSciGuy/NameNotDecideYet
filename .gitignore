@@ -5,3 +5,30 @@ __pycache__/
 .env
 .pytest_cache/
 .vscode/
+
+# Application Tracker Infrastructure
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+dist/
+build/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
