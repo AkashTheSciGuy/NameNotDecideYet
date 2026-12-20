@@ -8,6 +8,7 @@ from app.models.schemas import (
 
 from app.services.rule_engine import analyze_job_description
 from app.services.company_verification import verify_company_website
+from app.services.recruiter_verification import verify_recruiter_email
 
 
 app = FastAPI(
@@ -38,6 +39,11 @@ def analyze_job(request: JobAnalysisRequest):
         request.company_website
     )
 
+    recruiter_result = verify_recruiter_email(
+        request.recruiter_email
+    )
+
     result["company_verification"] = company_result
+    result["recruiter_verification"] = recruiter_result
 
     return result
