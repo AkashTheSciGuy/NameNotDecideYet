@@ -5,6 +5,7 @@ export type Verdict = {
   reasons: string[];
   evidence: string[];
   recommendation: string;
+  verification?: { label: string; status: string; evidence: string[] }[];
 };
 
 export function normalizeUrl(raw: string): string {
@@ -50,7 +51,22 @@ export async function analyzeJob(job: Job, request = fetch): Promise<Verdict> {
     if (!response.ok) throw new Error('Analysis API returned HTTP ' + response.status + '.');
     const data: unknown = await response.json();
     if (!isVerdict(data)) throw new Error('Analysis API returned an unexpected response.');
-    return data;
+    const raw = data as Verdict & Record<string, unknown>;
+    const checks = [
+      ['company_verification', 'Company website'],
+      ['recruiter_verification', 'Recruiter email'],
+      ['recruiter_company_domain_comparison', 'Domain comparison'],
+    ] as const;
+    const verification = checks.flatMap(([key, label]) => {
+      const item = raw[key];
+      if (!item || typeof item !== 'object') return [];
+      const v = item as Record<string, unknown>;
+      if (typeof v.status !== 'string' || !Array.isArray(v.evidence) ||
+          !v.evidence.every(e => typeof e === 'string')) return [];
+      return [{ label, status: v.status, evidence: v.evidence as string[] }];
+    });
+    const { verdict, risk_score, reasons, evidence, recommendation } = data;
+    return { verdict, risk_score, reasons, evidence, recommendation, ...(verification.length ? { verification } : {}) };
   } catch (error) {
     if (controller.signal.aborted) throw new Error('Analysis timed out. Try again.');
     if (error instanceof TypeError) throw new Error('Cannot connect to the detection API. Start the FastAPI server on port 8000.');

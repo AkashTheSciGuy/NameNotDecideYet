@@ -1,17 +1,36 @@
 {
   "manifest_version": 3,
   "name": "Job Scam Detector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Inspect job listings, review risk indicators and manage personal tags.",
-  "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["http://127.0.0.1/*"],
-  "action": { "default_popup": "index.html" },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://www.linkedin.com/jobs/*"
+  ],
+  "action": {
+    "default_popup": "index.html"
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.linkedin.com/jobs/*"],
-      "js": ["linkedin-content.js"],
-      "css": ["linkedin-content.css"],
+      "matches": [
+        "https://www.linkedin.com/jobs/*"
+      ],
+      "js": [
+        "linkedin-content.js"
+      ],
+      "css": [
+        "linkedin-content.css"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
 }

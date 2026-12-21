@@ -35,3 +35,16 @@ test('handles HTTP errors, malformed results and connection failures', async () 
   await assert.rejects(analyzeJob(job, async () => Response.json({ ...verdict, risk_score: 101 })), /unexpected response/);
   await assert.rejects(analyzeJob(job, async () => { throw new TypeError('fetch failed'); }), /Cannot connect/);
 });
+
+test('preserves optional backend verification evidence without trusting malformed fields', async () => {
+  const result = await analyzeJob(job, async () => Response.json({
+    ...verdict,
+    company_verification: { status: 'inconclusive', evidence: ['No website provided.'] },
+    recruiter_verification: { status: 'custom_domain', evidence: ['Domain present.'] },
+    recruiter_company_domain_comparison: { status: 12, evidence: [] },
+  }));
+  assert.deepEqual(result.verification, [
+    { label: 'Company website', status: 'inconclusive', evidence: ['No website provided.'] },
+    { label: 'Recruiter email', status: 'custom_domain', evidence: ['Domain present.'] },
+  ]);
+});

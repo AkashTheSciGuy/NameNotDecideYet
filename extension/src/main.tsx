@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { analyzeJob, normalizeUrl, type Job, type Verdict } from './api';
 import { extract } from './extract';
+import { directLinkedInUrl, scanKey, SCAN_TTL, type ScanRecord } from './scan-policy';
 import './style.css';
 
 const empty: Job = { title: '', company: '', description: '', url: '' };
@@ -25,9 +26,14 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [storageBusy, setStorageBusy] = useState(true);
   const [storageReady, setStorageReady] = useState(false);
+  const [autoScan, setAutoScan] = useState(false);
+  const [autoSaving, setAutoSaving] = useState(false);
+  const [backgroundScan, setBackgroundScan] = useState<ScanRecord | null>(null);
+  const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const [edited, setEdited] = useState(false);
 
   useEffect(() => {
-    chrome.storage.local.get(['tags', 'hiddenTags'])
+    chrome.storage.local.get(['tags', 'hiddenTags', 'autoScan'])
       .then(data => {
         const urls = (value: unknown): string[] => Array.isArray(value)
           ? value.filter((item): item is string => typeof item === 'string').flatMap(item => {
@@ -35,6 +41,7 @@ function App() {
           }) : [];
         setTags([...new Set(urls(data.tags))]);
         setHidden([...new Set(urls(data.hiddenTags))]);
+        setAutoScan(data.autoScan === true);
         setStorageReady(true);
       })
       .catch(() => setMessage('Could not load saved tags.'))
@@ -45,15 +52,55 @@ function App() {
       .finally(() => setBusy(false));
   }, []);
 
+  useEffect(() => {
+    chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+      if (tab?.id != null) setActiveTabId(tab.id);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (activeTabId == null) return;
+    const key = scanKey(activeTabId);
+    let alive = true;
+    chrome.storage.session.get(key).then(data => {
+      if (alive) setBackgroundScan(data[key] as ScanRecord ?? null);
+    }).catch(() => {});
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session' && changes[key]) setBackgroundScan(changes[key].newValue as ScanRecord ?? null);
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => { alive = false; chrome.storage.onChanged.removeListener(listener); };
+  }, [activeTabId]);
+
+  async function changeAutoScan(enabled: boolean) {
+    setAutoSaving(true);
+    try { await chrome.storage.local.set({ autoScan: enabled }); setAutoScan(enabled); }
+    catch { setMessage('Could not save automatic scanning preference.'); }
+    finally { setAutoSaving(false); }
+  }
+
+  async function openUrl() {
+    setMessage('');
+    try {
+      const url = normalizeUrl(job.url);
+      if (directLinkedInUrl(url)) {
+        const response = await chrome.runtime.sendMessage({ type: 'open-job', url });
+        if (!response?.ok) throw new Error(response?.message || 'Could not open job.');
+      } else {
+        await chrome.tabs.create({ url });
+      }
+    } catch (error) { setMessage(errorMessage(error)); }
+  }
+
   async function scan() {
     setBusy(true); setMessage(''); setResult(null);
-    try { setJob(await activeJob()); setMessage('Review the extracted details before analysis.'); }
+    try { setJob(await activeJob()); setEdited(false); setMessage('Review the extracted details before analysis.'); }
     catch { setMessage('Cannot read this page. Enter the job details manually.'); }
     finally { setBusy(false); }
   }
 
   async function analyze() {
-    setBusy(true); setMessage(''); setResult(null);
+    setBusy(true); setMessage(''); setResult(null); setEdited(true);
     try { setResult(await analyzeJob(job)); }
     catch (error) { setMessage(errorMessage(error)); }
     finally { setBusy(false); }
@@ -77,25 +124,31 @@ function App() {
   }
 
   const currentUrl = (() => { try { return normalizeUrl(job.url); } catch { return ''; } })();
+  const cached = !edited && backgroundScan?.url === currentUrl ? backgroundScan : null;
+  const displayedResult = result ?? cached?.result ?? null;
+  const isLinkedIn = Boolean(directLinkedInUrl(currentUrl));
   return <main>
-    <h1>Job Scam Detector</h1>
-    <p>Review a listing before applying.</p>
+    <header className="brand"><span className="brand-icon" aria-hidden="true">✓</span><div><h1>InternShield</h1><p>Job Scam Detector</p></div></header>
+    <label className="auto-setting"><input type="checkbox" checked={autoScan} disabled={!storageReady || autoSaving} onChange={e => void changeAutoScan(e.target.checked)} /><span><strong>Automatic LinkedIn scanning</strong><small>Opt in to send visible job details to your local API on direct job pages. No automatic hiding.</small></span></label>
     <button onClick={scan} disabled={busy}>Extract current page</button>
     {(Object.keys(fields) as (keyof Job)[]).map(key => <label key={key}>{fields[key]}
       {key === 'description'
-        ? <textarea disabled={busy} value={job[key]} onChange={e => { setJob({ ...job, [key]: e.target.value }); setResult(null); }} />
-        : <input disabled={busy} type={key === 'url' ? 'url' : 'text'} value={job[key]} onChange={e => { setJob({ ...job, [key]: e.target.value }); setResult(null); }} />}
+        ? <textarea disabled={busy} value={job[key]} onChange={e => { setJob({ ...job, [key]: e.target.value }); setResult(null); setEdited(true); }} />
+        : <input disabled={busy} type={key === 'url' ? 'url' : 'text'} value={job[key]} onChange={e => { setJob({ ...job, [key]: e.target.value }); setResult(null); setEdited(true); }} />}
     </label>)}
-    <p className="note">Analyze sends the displayed details to the local detection API. A URL alone cannot be analyzed yet; paste the description or extract it from the job page.</p>
+    <button className="secondary" onClick={openUrl} disabled={busy || !currentUrl}>{isLinkedIn ? 'Open & analyze LinkedIn URL' : 'Open job URL'}</button>
+    <p className="note">Analyze sends the displayed details to the local API. LinkedIn URL analysis opens the listing and scans it once. For other sites, open the URL and extract or paste the description.</p>
     <button onClick={analyze} disabled={busy}>{busy ? 'Please wait…' : 'Analyze listing'}</button>
     <button onClick={toggleTag} disabled={busy || storageBusy || !storageReady || !currentUrl}>{tags.includes(currentUrl) ? 'Remove personal tag' : 'Tag as suspicious'}</button>
     <p role="status">{message}</p>
-    {result && <section className="result" aria-live="polite">
-      <h2>{result.verdict.replaceAll('_', ' ')} — {result.risk_score}/100</h2>
+    {cached && !result && <p className="note" role="status">{cached.status === 'pending' ? (Date.now() - cached.at > SCAN_TTL ? 'Automatic extraction expired; extract and analyze manually.' : 'Waiting for the job page to load…') : cached.status === 'running' ? 'Automatic analysis in progress…' : cached.status === 'error' ? cached.message : 'Automatic analysis result for this listing.'}</p>}
+    {displayedResult && <section className="result" aria-live="polite">
+      <h2>{displayedResult.verdict.replaceAll('_', ' ')} — {displayedResult.risk_score}/100</h2>
       <p className="note">Risk assessment, not proof of fraud or legitimacy.</p>
-      {result.reasons.length > 0 && <><h3>Reasons</h3><ul>{result.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul></>}
-      {result.evidence.length > 0 && <><h3>Evidence</h3><ul>{result.evidence.map((evidence, i) => <li key={i}>{evidence}</li>)}</ul></>}
-      <p>{result.recommendation}</p>
+      {displayedResult.reasons.length > 0 && <><h3>Reasons</h3><ul>{displayedResult.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul></>}
+      {displayedResult.evidence.length > 0 && <><h3>Evidence</h3><ul>{displayedResult.evidence.map((evidence, i) => <li key={i}>{evidence}</li>)}</ul></>}
+      <p>{displayedResult.recommendation}</p>
+      {displayedResult.verification?.map(item => <div key={item.label}><h3>{item.label}: {item.status.replaceAll('_', ' ')}</h3><ul>{item.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul></div>)}
     </section>}
     <h2>Saved tags ({tags.length})</h2>
     {tags.map(url => <div key={url} className="tag">

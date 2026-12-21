@@ -16,9 +16,9 @@ export function extract(): Job {
     if (selected && /^\d+$/.test(selected)) url = 'https://www.linkedin.com/jobs/view/' + selected + '/';
   }
   return {
-    title: read('.job-details-jobs-unified-top-card__job-title', '.jobs-unified-top-card__job-title', 'h1') || document.title,
-    company: read('.job-details-jobs-unified-top-card__company-name', '.jobs-unified-top-card__company-name', '[itemprop="hiringOrganization"]'),
-    description: read('#job-details', '.jobs-description__content', '[itemprop="description"]').slice(0, 12000),
+    title: read('.job-details-jobs-unified-top-card__job-title', '.jobs-unified-top-card__job-title', '.top-card-layout__title', 'h1') || document.title,
+    company: read('.job-details-jobs-unified-top-card__company-name', '.jobs-unified-top-card__company-name', '.topcard__org-name-link', '[itemprop="hiringOrganization"]'),
+    description: read('#job-details', '.jobs-description__content', '.show-more-less-html__markup', '[itemprop="description"]').slice(0, 12000),
     url,
   };
 }

@@ -38,3 +38,25 @@
     childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'data-job-id'],
   });
 })();
+
+// Notify the service worker when a complete direct listing is visible.
+// The worker checks opt-in / one-shot consent before reading or sending text.
+(() => {
+  let timer;
+  let last = '';
+  function notify() {
+    const hasDescription = document.querySelector('#job-details, .jobs-description__content, .show-more-less-html__markup, [itemprop="description"]')?.textContent?.trim();
+    if (!hasDescription || !/^\/jobs\/view\/(?:[^/]*-)?\d+\/?$/.test(location.pathname)) return;
+    const key = location.href + '\n' + hasDescription;
+    if (key === last) return;
+    last = key;
+    chrome.runtime.sendMessage({ type: 'listing-ready' }).catch(() => { last = ''; });
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(notify, 650); }
+  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.autoScan) { last = ''; schedule(); }
+  });
+  window.addEventListener('pageshow', schedule);
+  schedule();
+})();
