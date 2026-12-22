@@ -1,3 +1,4 @@
+from app.modules.auth.router import router as auth_router
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -46,3 +47,6 @@ def database_health_check():
             status_code=503,
             detail="Database connection unavailable",
         )
+
+
+app.include_router(auth_router)

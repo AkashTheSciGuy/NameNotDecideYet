@@ -4,6 +4,7 @@ from alembic import context
 
 from app.core.config import settings
 from app.core.database import Base, engine
+from app.modules.auth.models import User
 
 
 config = context.config
