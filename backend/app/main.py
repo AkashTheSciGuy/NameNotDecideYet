@@ -1,3 +1,4 @@
+from app.modules.applications.router import router as applications_router
 from app.modules.auth.router import router as auth_router
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
@@ -50,3 +51,5 @@ def database_health_check():
 
 
 app.include_router(auth_router)
+
+app.include_router(applications_router)
